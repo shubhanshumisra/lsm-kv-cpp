@@ -1,0 +1,43 @@
+name: ci
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtest-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build
+      - run: ./build/lsm_tests
+      - run: ./build/fuzz_powercut --iterations=20000 --seed=2
+      - name: The fuzzer must catch each injected bug
+        run: |
+          for bug in wal dir current; do
+            if ./build/fuzz_powercut --iterations=200 --seed=1 --bug=$bug > out.txt; then
+              echo "bug=$bug was not detected"; exit 1
+            fi
+            tail -n 3 out.txt
+          done
+      - name: Benchmark (shared runner, indicative only)
+        run: |
+          for t in 1 4; do
+            ./build/db_bench --db=/tmp/bench-$t --num=1000000 --threads=$t --write_buffer_size=16777216 --benchmarks=fillseq,fillrandom,readrandom
+          done
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtest-dev
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitizer }} -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.sanitizer }}"
+      - run: cmake --build build
+      - run: ./build/lsm_tests
+      - run: ./build/fuzz_powercut --iterations=200 --seed=1
