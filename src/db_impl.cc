@@ -446,6 +446,11 @@ Status DBImpl::DoCompaction(Compaction* c, std::unique_lock<std::mutex>& l) {
     last_sequence_for_key = ikey.sequence;
 
     if (!drop) {
+      // Split only between user keys: files in a level must not share one.
+      if (builder && builder->FileSize() >= c->max_output_file_size && ikey.user_key != ExtractUserKey(out_meta.largest)) {
+        s = finish_output();
+        if (!s.ok()) break;
+      }
       if (!builder) {
         l.lock();
         uint64_t n = versions_->NewFileNumber();
@@ -460,7 +465,6 @@ Status DBImpl::DoCompaction(Compaction* c, std::unique_lock<std::mutex>& l) {
       if (builder->NumEntries() == 0) out_meta.smallest.assign(key.data(), key.size());
       out_meta.largest.assign(key.data(), key.size());
       builder->Add(key, input->value());
-      if (builder->FileSize() >= c->max_output_file_size) s = finish_output();
     }
     input->Next();
   }

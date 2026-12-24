@@ -1,3 +1,4 @@
+#include <sstream>
 #include <gtest/gtest.h>
 
 #include <map>
@@ -189,6 +190,26 @@ TEST_F(DBTest, SyncWriteSurvivesCrashUnsyncedTailMayNot) {
   EXPECT_EQ(Get("durable"), "1");
   std::string v = Get("maybe");
   EXPECT_TRUE(v == "2" || v == "NOT_FOUND");
+}
+
+// All versions of one key must stay in one file. If they are split, a later
+// compaction can move the file holding a delete below the file holding the older
+// value, and the deleted key comes back.
+TEST_F(DBTest, CompactionNeverSplitsTheVersionsOfOneKey) {
+  opts.target_file_size = 1 << 10;
+  Reopen();
+  std::vector<const Snapshot*> snapshots;
+  for (int i = 0; i < 100; i++) {
+    ASSERT_TRUE(db->Put(WriteOptions(), "k", std::string(100, static_cast<char>('a' + i % 26))).ok());
+    snapshots.push_back(db->GetSnapshot());  // keeps every version alive
+  }
+  ASSERT_TRUE(db->CompactAll().ok());
+  const std::string summary = db->GetStats().level_summary;  // "files[ 0 1 0 0 ] bytes[ ... ]"
+  std::istringstream counts(summary.substr(summary.find('[') + 1));
+  int files = 0;
+  for (int n; counts >> n;) files += n;
+  EXPECT_EQ(files, 1) << summary;
+  for (const Snapshot* s : snapshots) db->ReleaseSnapshot(s);
 }
 
 TEST_F(DBTest, RateLimiterSlowsFlush) {

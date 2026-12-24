@@ -3,14 +3,15 @@ on: [push, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtest-dev
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
       - run: ./build/lsm_tests
-      - run: ./build/fuzz_powercut --iterations=20000 --seed=2
+      - shell: bash  # bash enables pipefail, so a failing fuzz run fails the step
+        run: for seed in 1 2 3 4 5 6; do ./build/fuzz_powercut --iterations=20000 --seed=$seed | tail -n 4; done
       - name: The fuzzer must catch each injected bug
         run: |
           for bug in wal dir current; do
