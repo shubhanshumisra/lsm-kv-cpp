@@ -20,6 +20,18 @@ Measured by the original author on macOS; details in [RESULTS.md](RESULTS.md), f
 
 Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
 
+### Problems before and their effect
+
+| Problem before | Effect | Now |
+|---|---|---|
+| Compaction could split one key's versions across two files | A deleted key could reappear with its old value | Files are split only between keys (files already split are not repaired) |
+| `db_bench` was missing `#include <functional>` | The project did not build with GCC on Linux | Builds |
+| Recovery created a second lock on a mutex already held | No failure seen, but the code was fragile and easy to break | The existing lock is passed in |
+| Injected test bugs were described as bugs the fuzzer found | Readers would overrate what fuzzing had discovered | Injected and real bugs are listed separately |
+| Speed figures did not say that fsync was off and reads were cached | The store looked faster than it is for durable or on-disk work | Conditions are stated next to the figures |
+
+### Details
+
 **Code**
 
 - **Clearer locking during recovery.** `DBImpl::RecoverLogFile` created a second lock object that adopted a mutex already held by `Recover()`, then released it. It now receives the caller's lock as a parameter (`src/db_impl.cc`, `src/db_impl.h`). Behaviour is intended to be unchanged.
