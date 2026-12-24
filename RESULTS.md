@@ -5,9 +5,9 @@ Disk: the internal NVMe SSD, model **APPLE SSD AP1024Z** (`system_profiler SPNVM
 Date: 21 Dec 2026. Other builds were running on the machine in parallel (shared box); benchmarks
 were limited to <= 4 threads as required.
 
-## Placeholder values for the resume bullets
+## Summary of measured values
 
-| placeholder | value | where measured |
+| measure | value | where measured |
 |---|---|---|
 | `<x>K writes/s` | **537K/s** fillseq, **463K/s** fillrandom (1 thread, 1M ops, 16 B keys, 100 B values, WAL on, `sync=false`); 4 threads: 314K / 281K | `results/bench-summary.md` (median of 3) |
 | `<y>K point reads/s` | **1,003K/s** (1 thread) and **1,544K/s** (4 threads) readrandom over the 1M-key set, 93% block-cache hit rate; **680K/s** with an 8 MB block cache (9.9% hit, reads go to `pread` / OS page cache); **376K/s** on a 5M-key, 3-level DB with a 55% hit rate | `results/bench-t*-run*.txt`, `results/bench-smallcache-8MB-t1.txt`, `results/bench-5M-t1.txt` |

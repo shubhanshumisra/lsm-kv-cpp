@@ -56,7 +56,8 @@ class DBImpl : public DB {
   };
 
   Status NewDB();
-  Status RecoverLogFile(uint64_t number, uint64_t* max_seq, std::shared_ptr<MemTable>* mem, VersionEdit* edit);
+  Status RecoverLogFile(uint64_t number, uint64_t* max_seq, std::shared_ptr<MemTable>* mem, VersionEdit* edit,
+                        std::unique_lock<std::mutex>& l);
   Status WriteLevel0Table(const MemTable& mem, VersionEdit* edit, std::unique_lock<std::mutex>& l);
   Status SwitchMemTable(std::unique_lock<std::mutex>& l);
   Status MakeRoomForWrite(std::unique_lock<std::mutex>& l, bool force);

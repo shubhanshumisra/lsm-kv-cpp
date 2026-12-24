@@ -89,7 +89,7 @@ Status DBImpl::Recover() {
   uint64_t max_seq = versions_->LastSequence();
   std::shared_ptr<MemTable> mem;
   for (uint64_t n : logs) {
-    s = RecoverLogFile(n, &max_seq, &mem, &edit);
+    s = RecoverLogFile(n, &max_seq, &mem, &edit, l);
     if (!s.ok()) return s;
   }
   if (mem && mem->NumEntries() > 0) {
@@ -114,7 +114,8 @@ Status DBImpl::Recover() {
   return Status::OK();
 }
 
-Status DBImpl::RecoverLogFile(uint64_t number, uint64_t* max_seq, std::shared_ptr<MemTable>* mem, VersionEdit* edit) {
+Status DBImpl::RecoverLogFile(uint64_t number, uint64_t* max_seq, std::shared_ptr<MemTable>* mem, VersionEdit* edit,
+                              std::unique_lock<std::mutex>& l) {
   std::string contents;
   Status s = fs_->ReadFileToString(LogFileName(dbname_, number), &contents);
   if (!s.ok()) return s;
@@ -130,9 +131,7 @@ Status DBImpl::RecoverLogFile(uint64_t number, uint64_t* max_seq, std::shared_pt
     uint64_t last = WriteBatch::Sequence(b) + b.Count() - 1;
     if (last > *max_seq) *max_seq = last;
     if ((*mem)->ApproximateMemoryUsage() > options_.write_buffer_size) {
-      std::unique_lock<std::mutex> l(mu_, std::adopt_lock);  // mu_ is held by Recover()
       s = WriteLevel0Table(**mem, edit, l);
-      l.release();
       if (!s.ok()) return s;
       mem->reset();
     }

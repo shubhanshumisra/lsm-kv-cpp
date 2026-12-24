@@ -1,25 +1,40 @@
 # lsmkv: crash-safe LSM-tree key-value store with MVCC and power-cut fuzzing (C++20)
 
 A single-process embedded key-value store in the LevelDB/RocksDB family, written from scratch
-to be *provably* crash-safe: every storage access goes through a `FileSystem` interface, and a
+to be tested for crash safety: every storage access goes through a `FileSystem` interface, and a
 mock filesystem simulates power cuts (truncated/reordered unsynced data, lost directory
 entries) so a fuzzer can check recovery invariants over tens of thousands of simulated crashes.
 
-Resume bullets, with the values measured on this machine (details and caveats in
-[RESULTS.md](RESULTS.md), fuzzing story in [FUZZ_FINDINGS.md](FUZZ_FINDINGS.md)):
+## Results summary
 
-- Write-ahead log, skip-list memtable, leveled SSTables with bloom filters, block cache;
-  rate-limited leveled compaction
-- Snapshot isolation via MVCC sequence numbers; iterators with tombstones; **537K writes/s**
-  (fillseq) / **463K writes/s** (fillrandom), **1.0M point reads/s** (1 thread) and
-  **1.54M point reads/s** (4 threads) at 16 B keys / 100 B values, 1M ops, on the Mac's
-  NVMe SSD (Apple SSD AP1024Z)
-- Power-cut fuzzer: truncates/reorders writes beneath a mock filesystem and verifies recovery
-  invariants over **21,000 runs** (1,000 with seed 1 + 20,000 with seed 2: 87,062 simulated
-  crashes, 0 failures)
-- Fuzzing found 3 ordering bugs (unsynced directory entry after rename/create, WAL fsync after
-  ack, non-atomic CURRENT swap) plus one unplanted MVCC bug; RocksDB-compatible `db_bench`
-  harness (`--benchmarks=fillseq,fillrandom,readrandom --num --threads --key_size --value_size`)
+Measured by the original author on macOS; details in [RESULTS.md](RESULTS.md), fuzzing notes in [FUZZ_FINDINGS.md](FUZZ_FINDINGS.md).
+
+- Write-ahead log, skip-list memtable, leveled SSTables with bloom filters, block cache, rate-limited compaction.
+- Snapshot isolation using MVCC sequence numbers.
+- **Writes without fsync** (1 thread, 1M ops): 537K/s sequential, 463K/s random. With fsync on every commit: 327/s.
+- **Reads served from cache** (data smaller than the 256 MB block cache): 1.0M/s on 1 thread, 1.54M/s on 4. With an 8 MB cache: 680K/s, mostly from the OS page cache.
+- Writes are slower with 4 threads than with 1 (314K/s against 537K/s sequential).
+- Power-cut fuzzer against a mock filesystem: 87,062 simulated crashes with 0 invariant failures. It detects 3 deliberately injected ordering bugs and found 1 real MVCC bug.
+
+## Updates
+
+Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
+
+**Code**
+
+- **Clearer locking during recovery.** `DBImpl::RecoverLogFile` created a second lock object that adopted a mutex already held by `Recover()`, then released it. It now receives the caller's lock as a parameter (`src/db_impl.cc`, `src/db_impl.h`). Behaviour is intended to be unchanged.
+
+**Documentation**
+
+- The 3 ordering bugs are now described as deliberately injected, separate from the 1 real MVCC bug.
+- Benchmark figures now say whether fsync was on and whether reads came from cache.
+- Added the 4-thread write slowdown, and replaced "provably crash-safe" with "tested for crash safety".
+
+**How these changes were checked**
+
+- Windows, clang 22 (Zig 0.17.1), with the POSIX filesystem replaced by a stub: the fuzzer gives the published counts (seed 1: 4,196 crashes; seed 2: 82,866; 0 failures) and still detects all 3 injected bugs.
+- 25 of 26 unit tests pass. `DBTest.RateLimiterSlowsFlush` fails on this setup both with and without the change.
+- The sources compile for x86_64 Linux. **Not run:** tests on Linux or macOS, and the benchmarks.
 
 ## Build, test, fuzz, bench
 

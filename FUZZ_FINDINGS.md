@@ -105,7 +105,7 @@ file does not cover it.
 (`WriteLevel0Table`, `DoCompaction`, `SwitchMemTable`, new MANIFEST in
 `VersionSet::LogAndApply`, after the CURRENT rename in `VersionSet::SetCurrentFile`), always
 *before* the reference (manifest edit / first WAL write) is made durable. This is the
-"unsynced directory entry" finding on the resume.
+"unsynced directory entry" bug.
 
 ### Bug 3: CURRENT rewritten in place (`--bug=current`)
 
