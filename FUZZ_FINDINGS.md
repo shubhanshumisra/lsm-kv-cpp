@@ -148,6 +148,16 @@ internal-key ordered, which is why only point reads were wrong. This is a textbo
 corner that a hand-written test for "snapshot survives compaction" (`DBTest.SnapshotIsolationAcrossFlushAndCompaction`)
 did not hit, because it needs a split exactly at a key boundary.
 
+## A second real bug: deleted key reappears after compaction
+
+Found by running the fuzzer on Linux. Its random distributions differ between standard libraries, so the same seeds explore different sequences than on macOS.
+
+```
+FAIL iteration=2112 round=0 seed=2002118: snapshot check (snapshot seq=60, latest=64, files[ 0 3 0 0 ]): iterator yields extra key key0039
+```
+
+Compaction could end an output file between two versions of one user key. A later compaction picks a single file from the level, so it could move the newer delete down and leave the older value above it, where it is found first. LevelDB had the same class of bug. The fix is to split output only when the user key changes.
+
 ## Reproduce
 
 ```

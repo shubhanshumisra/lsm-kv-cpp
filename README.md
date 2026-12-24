@@ -14,7 +14,7 @@ Measured by the original author on macOS; details in [RESULTS.md](RESULTS.md), f
 - **Writes without fsync** (1 thread, 1M ops): 537K/s sequential, 463K/s random. With fsync on every commit: 327/s.
 - **Reads served from cache** (data smaller than the 256 MB block cache): 1.0M/s on 1 thread, 1.54M/s on 4. With an 8 MB cache: 680K/s, mostly from the OS page cache.
 - Writes are slower with 4 threads than with 1 (314K/s against 537K/s sequential).
-- Power-cut fuzzer against a mock filesystem: 87,062 simulated crashes with 0 invariant failures. It detects 3 deliberately injected ordering bugs and found 1 real MVCC bug.
+- Power-cut fuzzer against a mock filesystem: 87,062 simulated crashes with 0 invariant failures. It detects 3 deliberately injected ordering bugs and has found 2 real bugs (see Updates and [FUZZ_FINDINGS.md](FUZZ_FINDINGS.md)).
 
 ## Updates
 
@@ -24,17 +24,27 @@ Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
 
 - **Clearer locking during recovery.** `DBImpl::RecoverLogFile` created a second lock object that adopted a mutex already held by `Recover()`, then released it. It now receives the caller's lock as a parameter (`src/db_impl.cc`, `src/db_impl.h`). Behaviour is intended to be unchanged.
 
+**Fixed after running on Linux**
+
+- **Deleted keys could reappear.** Compaction split its output between versions of one key. A later compaction could move only the file holding the delete down a level, exposing the older value again. Output is now split only between keys (`src/db_impl.cc`). This does not repair files already split by the old code.
+- **`db_bench` did not compile** with GCC because `<functional>` was not included.
+
+**Added**
+
+- `DBTest.CompactionNeverSplitsTheVersionsOfOneKey`, which fails without the fix.
+- CI (`.github/workflows/ci.yml`): tests, fuzzing with 6 seeds, the injected-bug checks and a benchmark on Ubuntu 24.04, plus AddressSanitizer/UBSan and ThreadSanitizer jobs.
+
 **Documentation**
 
-- The 3 ordering bugs are now described as deliberately injected, separate from the 1 real MVCC bug.
+- The 3 ordering bugs are now described as deliberately injected, separate from the real bugs.
 - Benchmark figures now say whether fsync was on and whether reads came from cache.
 - Added the 4-thread write slowdown, and replaced "provably crash-safe" with "tested for crash safety".
 
 **How these changes were checked**
 
-- Windows, clang 22 (Zig 0.17.1), with the POSIX filesystem replaced by a stub: the fuzzer gives the published counts (seed 1: 4,196 crashes; seed 2: 82,866; 0 failures) and still detects all 3 injected bugs.
-- 25 of 26 unit tests pass. `DBTest.RateLimiterSlowsFlush` fails on this setup both with and without the change.
-- The sources compile for x86_64 Linux. **Not run:** tests on Linux or macOS, and the benchmarks.
+- Linux CI: 27 tests pass; 6 seeds of 20,000 fuzz iterations (about 496,000 simulated crashes) with 0 failures; all 3 injected bugs detected; sanitizer jobs clean.
+- One benchmark run on a shared CI machine (indicative only, not comparable with the macOS figures): sequential writes 357K/s on 1 thread and 149K/s on 4; random writes 270K/s and 215K/s; reads 316K/s and 431K/s.
+- **Still open:** writes do not scale with threads.
 
 ## Build, test, fuzz, bench
 
