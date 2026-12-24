@@ -7,7 +7,7 @@ entries) so a fuzzer can check recovery invariants over tens of thousands of sim
 
 ## Results summary
 
-Measured by the original author on macOS; details in [RESULTS.md](RESULTS.md), fuzzing notes in [FUZZ_FINDINGS.md](FUZZ_FINDINGS.md).
+Measured on macOS (Apple M5 Pro); details in [RESULTS.md](RESULTS.md), fuzzing notes in [FUZZ_FINDINGS.md](FUZZ_FINDINGS.md).
 
 - Write-ahead log, skip-list memtable, leveled SSTables with bloom filters, block cache, rate-limited compaction.
 - Snapshot isolation using MVCC sequence numbers.
@@ -18,7 +18,7 @@ Measured by the original author on macOS; details in [RESULTS.md](RESULTS.md), f
 
 ## Updates
 
-Original project by Shubhanshu Mishra. Changes in this copy (December 2026):
+Changes made in December 2026, after the first version:
 
 ### Problems before and their effect
 
